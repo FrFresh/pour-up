@@ -1,0 +1,318 @@
+@import "tailwindcss";
+
+/*
+ * Pour Up 1.1 — brand kit tokens (brand/design-system.css).
+ *
+ * The licensed faces are not in the kit, so the stacks below lead with
+ * "Tobias" / "ABC Diatype" and fall through to the next/font substitutes
+ * loaded in layout.tsx (Newsreader, Geist, Geist Mono).
+ *
+ * TO ENABLE THE REAL FACES: drop the four licensed .woff2 files into
+ * public/fonts using the names in brand/webfonts.css, then paste that file's
+ * four @font-face rules here. They are deliberately not declared up front —
+ * declaring them without the files makes the browser request four missing
+ * URLs on every render.
+ */
+:root {
+  color-scheme: light;
+
+  --ink: #071b38;
+  --cobalt: #313fe8;
+  --mint: #a6f5da;
+  --paper: #faf8f0;
+  --peach: #f7b397;
+  --slate: #516175;
+  --rule: #778497;
+  --pine: #075c49;
+  --brick: #a12a24;
+
+  --space-unit: 4px;
+  --field-gap: 24px;
+  --section-gap: 48px;
+  --control-radius: 6px;
+  --panel-radius: 8px;
+  --control-height: 48px;
+  --form-width: 40rem;
+  --content-width: 80rem;
+  --feedback: 150ms;
+  --transition: 220ms;
+}
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-cobalt: var(--cobalt);
+  --color-mint: var(--mint);
+  --color-paper: var(--paper);
+  --color-peach: var(--peach);
+  --color-slate: var(--slate);
+  --color-rule: var(--rule);
+  --color-border: var(--rule);
+  --color-pine: var(--pine);
+  --color-brick: var(--brick);
+
+  --font-display: "Tobias", var(--font-newsreader), "Times New Roman", Georgia,
+    serif;
+  --font-body: "ABC Diatype", "Diatype", var(--font-geist-sans), Arial, sans-serif;
+  --font-mono: "ABC Diatype Mono", "Diatype Mono", var(--font-geist-mono),
+    "Courier New", monospace;
+
+  --radius-control: var(--control-radius);
+  --radius-panel: var(--panel-radius);
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "ABC Diatype", "Diatype", var(--font-geist-sans), Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+/* ---- type roles (DESIGN.md 05) ---- */
+.pu-display {
+  font-family: "Tobias", var(--font-newsreader), "Times New Roman", Georgia,
+    serif;
+  font-weight: 300;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+/* Editorial section size (DESIGN.md 05): 36/42 mobile, 56/62 desktop. */
+.pu-editorial {
+  font-family: "Tobias", var(--font-newsreader), "Times New Roman", Georgia,
+    serif;
+  font-weight: 300;
+  font-size: 2.25rem;
+  line-height: 2.625rem;
+  letter-spacing: -0.02em;
+}
+@media (min-width: 768px) {
+  .pu-editorial {
+    font-size: 3.5rem;
+    line-height: 3.875rem;
+    letter-spacing: -0.035em;
+  }
+}
+.pu-title {
+  font-weight: 700;
+  font-size: 1.75rem;
+  line-height: 2.25rem;
+  letter-spacing: -0.01em;
+}
+.pu-section {
+  font-weight: 700;
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+}
+.pu-label {
+  font-weight: 700;
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+.pu-mono {
+  font-family: "ABC Diatype Mono", "Diatype Mono", var(--font-geist-mono),
+    "Courier New", monospace;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+.pu-action {
+  font-family: "ABC Diatype Mono", "Diatype Mono", var(--font-geist-mono),
+    "Courier New", monospace;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+}
+.pu-support {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--slate);
+}
+@media (min-width: 768px) {
+  /* Editorial section size (DESIGN.md 05): 36/42 mobile, 56/62 desktop. */
+.pu-editorial {
+  font-family: "Tobias", var(--font-newsreader), "Times New Roman", Georgia,
+    serif;
+  font-weight: 300;
+  font-size: 2.25rem;
+  line-height: 2.625rem;
+  letter-spacing: -0.02em;
+}
+@media (min-width: 768px) {
+  .pu-editorial {
+    font-size: 3.5rem;
+    line-height: 3.875rem;
+    letter-spacing: -0.035em;
+  }
+}
+.pu-title {
+    font-size: 2.25rem;
+    line-height: 2.75rem;
+  }
+  .pu-section {
+    font-size: 1.5rem;
+    line-height: 2rem;
+  }
+}
+
+/* ---- controls (DESIGN.md 07) ---- */
+.pu-field {
+  width: 100%;
+  min-height: var(--control-height);
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: var(--control-radius);
+  padding: 12px 16px;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  transition: border-color var(--feedback) ease;
+}
+.pu-field::placeholder {
+  color: var(--slate);
+}
+.pu-field:hover {
+  border-color: var(--ink);
+}
+select.pu-field {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23071B38' stroke-width='1.6'%3E%3Cpath d='M4 6.5 8 10.5 12 6.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px;
+  padding-right: 44px;
+}
+.pu-field-invalid {
+  border-color: var(--brick);
+}
+
+.pu-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-height);
+  padding: 0 20px;
+  border-radius: var(--control-radius);
+  background: var(--cobalt);
+  color: var(--paper);
+  font-weight: 700;
+  border: 1px solid var(--cobalt);
+  transition:
+    background-color var(--feedback) ease,
+    border-color var(--feedback) ease;
+}
+.pu-button:hover:not(:disabled) {
+  background: #2733c4;
+  border-color: #2733c4;
+}
+.pu-button:disabled {
+  opacity: 0.55;
+}
+.pu-button-secondary {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  font-weight: 400;
+}
+.pu-button-secondary:hover:not(:disabled) {
+  background: rgba(7, 27, 56, 0.06);
+  border-color: var(--ink);
+}
+
+/* 3px cobalt ring with 3px paper separation (DESIGN.md 09) */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--cobalt);
+  outline-offset: 3px;
+  border-radius: var(--control-radius);
+}
+
+/* ---- status vocabulary (DESIGN.md 07) ---- */
+.pu-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: var(--control-radius);
+  font-family: "ABC Diatype Mono", "Diatype Mono", var(--font-geist-mono),
+    "Courier New", monospace;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+  white-space: nowrap;
+}
+.pu-status-checked {
+  background: var(--mint);
+  color: var(--pine);
+}
+.pu-status-review {
+  background: var(--peach);
+  color: var(--ink);
+}
+.pu-status-missing {
+  background: transparent;
+  color: var(--slate);
+  border: 1px dashed var(--rule);
+}
+.pu-status-done {
+  background: transparent;
+  color: var(--slate);
+  border: 1px solid var(--rule);
+}
+
+/* ---- structure ---- */
+.pu-panel {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--panel-radius);
+}
+.pu-rule {
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+.pu-leader {
+  flex: 1 1 auto;
+  min-width: 1.5rem;
+  border-bottom: 1px dotted var(--rule);
+  transform: translateY(-0.3em);
+}
+
+/* ---- motion ---- */
+@keyframes pu-rise {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.pu-rise {
+  animation: pu-rise var(--transition) ease-out both;
+}
+@keyframes pu-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 0.75;
+  }
+}
+.pu-pulse {
+  animation: pu-pulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --feedback: 0ms;
+    --transition: 0ms;
+  }
+  .pu-rise,
+  .pu-pulse {
+    animation: none !important;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}

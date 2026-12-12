@@ -1,0 +1,40 @@
+:root {
+  --ink: #071B38;
+  --cobalt: #313FE8;
+  --mint: #A6F5DA;
+  --paper: #FAF8F0;
+  --peach: #F7B397;
+  --slate: #516175;
+  --border: #778497;
+  --pine: #075C49;
+  --brick: #A12A24;
+  --surface: var(--paper);
+  --text: var(--ink);
+  --action: var(--cobalt);
+  --on-action: var(--paper);
+  --review-bg: var(--peach);
+  --checked-bg: var(--mint);
+  --checked-text: var(--pine);
+  --error: var(--brick);
+  --display: "Tobias", "Times New Roman", Georgia, serif;
+  --body: "ABC Diatype", "Diatype", Arial, sans-serif;
+  --mono: "ABC Diatype Mono", "Diatype Mono", "Courier New", monospace;
+  --space-unit: 4px;
+  --field-gap: 24px;
+  --section-gap: 48px;
+  --control-radius: 6px;
+  --panel-radius: 8px;
+  --control-height: 48px;
+  --form-width: 40rem;
+  --content-width: 80rem;
+  --feedback: 150ms;
+  --transition: 220ms;
+}
+.pu-display { font: 300 clamp(3rem, 7vw, 5.5rem)/1.05 var(--display); letter-spacing: -.035em; }
+.pu-body { font: 400 1rem/1.5 var(--body); }
+.pu-reference, .pu-action { font: 400 .875rem/1.43 var(--mono); }
+.pu-action { text-transform: uppercase; letter-spacing: .025em; }
+@media (max-width: 767px) { .pu-display { letter-spacing: -.02em; } }
+@media (prefers-reduced-motion: reduce) {
+  :root { --feedback: 0ms; --transition: 0ms; }
+}

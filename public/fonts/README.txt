@@ -1,0 +1,1 @@
+Add licensed webfonts here using the file names listed in webfonts.css. For SVG editing, install desktop versions and check family names in your editor.

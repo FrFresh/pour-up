@@ -1,0 +1,4 @@
+@font-face { font-family:"Tobias"; font-weight:300; src:url("./fonts/Tobias-Light.woff2") format("woff2"); font-display:swap; }
+@font-face { font-family:"ABC Diatype"; font-weight:400; src:url("./fonts/Diatype-Regular.woff2") format("woff2"); font-display:swap; }
+@font-face { font-family:"ABC Diatype"; font-weight:700; src:url("./fonts/Diatype-Bold.woff2") format("woff2"); font-display:swap; }
+@font-face { font-family:"ABC Diatype Mono"; font-weight:400; src:url("./fonts/DiatypeMono-Regular.woff2") format("woff2"); font-display:swap; }
