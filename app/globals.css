@@ -73,8 +73,15 @@ body {
   font-family: "Tobias", var(--font-newsreader), "Times New Roman", Georgia,
     serif;
   font-weight: 300;
-  letter-spacing: -0.035em;
+  /* Campaign headline: 48/52 mobile up to 88/92 desktop (DESIGN.md 05). */
+  font-size: clamp(3rem, 7vw, 5.5rem);
   line-height: 1.05;
+  letter-spacing: -0.035em;
+}
+@media (max-width: 767px) {
+  .pu-display {
+    letter-spacing: -0.02em;
+  }
 }
 /* Editorial section size (DESIGN.md 05): 36/42 mobile, 56/62 desktop. */
 .pu-editorial {

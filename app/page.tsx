@@ -1,175 +1,108 @@
-"use client";
-
-import { useState } from "react";
-import CheckSheet from "@/components/CheckSheet";
+import Link from "next/link";
 import Footer from "@/components/Footer";
-import Header from "@/components/Header";
-import IntakeForm from "@/components/IntakeForm";
-import NpuLetter from "@/components/NpuLetter";
-import PrintingCheck from "@/components/PrintingCheck";
-import { EMPTY_INTAKE, type Intake, type ResearchResult } from "@/lib/types";
-
-type View = "intake" | "printing" | "check" | "letter";
-
-/** Error pages are HTML, not JSON — never let that surface as a parse error. */
-async function readJson(res: Response): Promise<Record<string, unknown> | null> {
-  try {
-    return JSON.parse(await res.text());
-  } catch {
-    return null;
-  }
-}
 
 export default function Home() {
-  const [view, setView] = useState<View>("intake");
-  const [intake, setIntake] = useState<Intake>(EMPTY_INTAKE);
-  const [result, setResult] = useState<ResearchResult | null>(null);
-  const [done, setDone] = useState<Record<number, boolean>>({});
-  const [letter, setLetter] = useState("");
-  const [drafting, setDrafting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function research() {
-    setView("printing");
-    setError(null);
-    try {
-      const res = await fetch("/api/research", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(intake),
-      });
-      const json = await readJson(res);
-      if (!res.ok) {
-        throw new Error(
-          typeof json?.error === "string"
-            ? json.error
-            : `Research failed (HTTP ${res.status}).`,
-        );
-      }
-      if (!json) throw new Error("The server returned an unreadable response.");
-      const result = json as unknown as ResearchResult;
-      console.log("[research]", result);
-      setResult(result);
-      setDone({});
-      setView("check");
-    } catch (err) {
-      console.error("[research] failed:", err);
-      setError(err instanceof Error ? err.message : "Something broke.");
-      setView("intake");
-    }
-  }
-
-  async function draft() {
-    if (!result) return;
-    setDrafting(true);
-    setError(null);
-    setView("letter");
-    try {
-      const res = await fetch("/api/draft", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ intake, licenseType: result.license_type }),
-      });
-      const json = await readJson(res);
-      if (!res.ok) {
-        throw new Error(
-          typeof json?.error === "string"
-            ? json.error
-            : `Draft failed (HTTP ${res.status}).`,
-        );
-      }
-      if (typeof json?.letter !== "string") {
-        throw new Error("The server returned an unreadable response.");
-      }
-      setLetter(json.letter);
-    } catch (err) {
-      console.error("[draft] failed:", err);
-      setError(err instanceof Error ? err.message : "Could not draft the letter.");
-      setView("check");
-    } finally {
-      setDrafting(false);
-    }
-  }
-
-  function reset() {
-    setView("intake");
-    setResult(null);
-    setDone({});
-    setLetter("");
-    setError(null);
-  }
-
   return (
     <>
-      <Header />
-      <main className="mx-auto w-full max-w-[40rem] flex-1 px-5 py-12 md:px-8">
-        {error ? (
-          <div
-            role="alert"
-            className="mb-10 rounded-[var(--panel-radius)] border border-brick px-5 py-4"
-          >
-            <p className="pu-label text-brick">Couldn&apos;t check</p>
-            <p className="mt-1 text-[0.9375rem]">{error}</p>
-            <button
-              type="button"
-              onClick={() => (view === "intake" ? research() : setError(null))}
-              className="pu-action mt-3 inline-block text-cobalt underline underline-offset-4"
-            >
-              Try again
-            </button>
-          </div>
-        ) : null}
-
-        {view === "intake" ? (
-          <IntakeForm value={intake} onChange={setIntake} onSubmit={research} />
-        ) : null}
-
-        {view === "printing" ? <PrintingCheck /> : null}
-
-        {view === "check" && result ? (
-          <CheckSheet
-            intake={intake}
-            result={result}
-            done={done}
-            onToggle={(i) => setDone((d) => ({ ...d, [i]: !d[i] }))}
-            onDraft={draft}
-            onReset={reset}
+      <section className="grid md:min-h-[86vh] md:grid-cols-3">
+        {/* Two-thirds cobalt field. Action sits before the artwork on phones. */}
+        <div className="flex flex-col justify-between gap-12 bg-cobalt px-5 py-10 md:col-span-2 md:gap-16 md:px-16 md:py-14">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/PourUp-paper.svg"
+            alt="Pour Up"
+            width={144}
+            height={33}
+            className="w-[120px] md:w-[144px]"
           />
-        ) : null}
 
-        {view === "letter" ? (
-          drafting ? (
-            <div>
-              <h1 className="pu-title">Letter to your NPU</h1>
-              <p className="pu-mono mt-3 flex items-center gap-2.5 text-[0.875rem] text-slate">
-                <span
-                  aria-hidden
-                  className="pu-pulse inline-block h-2 w-2 shrink-0 bg-cobalt"
-                />
-                <span role="status">Drafting your letter…</span>
-              </p>
-              <div className="pu-panel mt-8 px-5 py-6 md:px-8" aria-hidden>
-                <div className="space-y-3">
-                  {Array.from({ length: 10 }).map((_, i) => (
-                    <div
-                      key={i}
-                      className="h-3.5 bg-ink/6"
-                      style={{ width: `${70 + ((i * 17) % 28)}%` }}
-                    />
-                  ))}
-                </div>
-              </div>
+          <h1 className="pu-display text-paper">
+            Less paperwork.
+            <br />
+            More pour.
+          </h1>
+
+          <div className="max-w-[34rem]">
+            <p className="text-paper">
+              Pour Up reads the City of Atlanta and Georgia Department of
+              Revenue pages and itemizes every step, document and fee for your
+              liquor license — with a link and a verbatim quote behind each
+              line.
+            </p>
+            <Link
+              href="/check"
+              className="pu-button pu-action mt-8 border-paper bg-paper text-cobalt hover:bg-paper hover:text-cobalt"
+            >
+              Check my application
+            </Link>
+            <p className="pu-action mt-6 text-paper">
+              Liquor license application support
+            </p>
+          </div>
+        </div>
+
+        {/* One-third graphic panel: the U pattern, cropped and bleeding. */}
+        <div
+          aria-hidden
+          className="min-h-[300px] bg-ink bg-cover bg-center md:min-h-0"
+          style={{ backgroundImage: "url(/brand/Pattern.svg)" }}
+        />
+      </section>
+
+      {/* Below the fold: one concrete thing a check caught. */}
+      <section className="mx-auto w-full max-w-[40rem] px-5 py-16 md:px-8 md:py-20">
+        <p className="pu-action text-slate">From a real check</p>
+        <h2 className="pu-editorial mt-4">
+          Two city pages, two different sets of hours.
+        </h2>
+        <p className="mt-5 text-slate">
+          Running a new restaurant license for an address on Howell Mill Rd on
+          12 December 2026, Pour Up found the Atlanta Police Department
+          publishing different counter hours for the same unit on two of its own
+          pages. Both are quoted below exactly as they appear.
+        </p>
+
+        <div className="mt-8 rounded-[var(--panel-radius)] bg-peach px-5 py-6 md:px-6">
+          <h3 className="pu-label text-ink">Needs review — confirm before you drive out there</h3>
+          <dl className="mt-4">
+            <div className="border-t border-ink/20 py-3">
+              <dt className="pu-action text-ink">
+                atlantapd.org/business/license-and-permits-unit
+              </dt>
+              <dd className="mt-1 text-ink">
+                Walk-in: Monday thru Thursday 9:00 am – 2:30 pm
+              </dd>
             </div>
-          ) : (
-            <NpuLetter
-              intake={intake}
-              letter={letter}
-              onChange={setLetter}
-              onBack={() => setView("check")}
-            />
-          )
-        ) : null}
-      </main>
+            <div className="border-t border-ink/20 py-3">
+              <dt className="pu-action text-ink">
+                atlantapd.org/business/adult-entertainment-permits
+              </dt>
+              <dd className="mt-1 text-ink">Monday–Friday, 9:00am–2:30pm</dd>
+            </div>
+          </dl>
+          <p className="mt-2 text-[0.9375rem] text-ink">
+            Pour Up does not pick a winner. It shows you both and tells you to
+            call the unit.
+          </p>
+        </div>
+
+        <p className="pu-support mt-6">
+          One example from one run. Pour Up reports only what a retrieved
+          official page states, and withholds any fee or date it cannot match to
+          a quote.
+        </p>
+
+        <div className="mt-12 border-t border-rule/50 pt-8">
+          <Link href="/check" className="pu-button pu-action">
+            Check my application
+          </Link>
+          <p className="pu-support mt-4">
+            Preparation only. You still file the application with the city
+            yourself.
+          </p>
+        </div>
+      </section>
+
       <Footer />
     </>
   );
