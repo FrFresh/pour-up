@@ -1,5 +1,6 @@
 "use client";
 
+import { packetCounts, packetItems } from "@/lib/packet";
 import TaskCard from "./TaskCard";
 import {
   BUSINESS_TYPES,
@@ -106,8 +107,7 @@ export default function CheckSheet({
       stepOfTask[t.id] = i + 1;
     }),
   );
-  const allTasks = result.steps.flatMap((s) => s.tasks);
-  const tasksDone = allTasks.filter((t) => taskState[t.id]?.done).length;
+  const packet = packetCounts(packetItems(result, taskState));
   const fees = result.steps
     .map((s) => firstAmount(s.fee))
     .filter((n): n is number => n !== null);
@@ -126,8 +126,8 @@ export default function CheckSheet({
       : null;
 
   const checked = result.steps.filter((s) => s.verified).length;
-  const progress = allTasks.length
-    ? Math.round((tasksDone / allTasks.length) * 100)
+  const progress = packet.total
+    ? Math.round((packet.ready / packet.total) * 100)
     : 0;
 
   return (
@@ -161,7 +161,7 @@ export default function CheckSheet({
             />
           </div>
           <p className="pu-mono mt-2 text-[0.8125rem] text-slate">
-            {tasksDone} of {allTasks.length} items done ·{" "}
+            {packet.ready} of {packet.total} items ready ·{" "}
             <span className="text-pine">
               {checked} of {result.steps.length} steps source verified
             </span>

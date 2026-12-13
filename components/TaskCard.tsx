@@ -109,8 +109,12 @@ export default function TaskCard({
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="pu-action text-slate">{KIND_LABEL[task.kind]}</span>
         <h4 className="pu-label flex-1">{task.title}</h4>
-        {state.done ? (
-          <span className="pu-status pu-status-done shrink-0">Done</span>
+        {task.kind === "commission" && state.received ? (
+          <span className="pu-status pu-status-checked shrink-0">Received</span>
+        ) : state.done ? (
+          <span className="pu-status pu-status-done shrink-0">
+            {task.kind === "commission" ? "Sent" : "Done"}
+          </span>
         ) : null}
       </div>
 
@@ -242,9 +246,20 @@ export default function TaskCard({
               >
                 {state.done ? "Not sent yet" : "I sent this"}
               </button>
+              {task.kind === "commission" && state.done ? (
+                <button
+                  type="button"
+                  onClick={() => onChange({ received: !state.received })}
+                  className={`pu-button pu-action ${state.received ? "pu-button-secondary" : ""}`}
+                >
+                  {state.received ? "Not received yet" : "I have the document"}
+                </button>
+              ) : null}
             </div>
             <p className="pu-support mt-3">
-              Nothing is sent for you. Review it, then send it yourself.
+              {task.kind === "commission"
+                ? "Nothing is sent for you. Send it yourself, then mark the document received when it arrives."
+                : "Nothing is sent for you. Review it, then send it yourself."}
             </p>
           </div>
         ) : null}

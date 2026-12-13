@@ -140,6 +140,11 @@ export type TaskState = {
   /** Generated request or draft, after any edits. */
   composed?: string;
   subject?: string;
+  /**
+   * Commission only: the professional has delivered the document. Sending the
+   * request is not the same as having it, so these are tracked separately.
+   */
+  received?: boolean;
 };
 
 export type TaskStateMap = Record<string, TaskState>;

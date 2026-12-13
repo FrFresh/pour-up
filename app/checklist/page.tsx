@@ -6,8 +6,10 @@ import Footer from "@/components/Footer";
 import Header from "@/components/Header";
 import IntakeForm from "@/components/IntakeForm";
 import NpuLetter from "@/components/NpuLetter";
+import PacketPanel from "@/components/PacketPanel";
 import PrintingCheck from "@/components/PrintingCheck";
 import ShakerLoader from "@/components/ShakerLoader";
+import { packetCounts, packetItems } from "@/lib/packet";
 import {
   EMPTY_INTAKE,
   type Intake,
@@ -108,7 +110,11 @@ export default function Home() {
   return (
     <>
       <Header />
-      <main className="mx-auto w-full max-w-[40rem] flex-1 px-5 py-12 md:px-8">
+      <main
+        className={`mx-auto w-full flex-1 px-5 py-12 md:px-8 ${
+          view === "check" ? "max-w-[72rem]" : "max-w-[40rem]"
+        }`}
+      >
         {error ? (
           <div
             role="alert"
@@ -133,19 +139,49 @@ export default function Home() {
         {view === "printing" ? <PrintingCheck /> : null}
 
         {view === "check" && result ? (
-          <CheckSheet
-            intake={intake}
-            result={result}
-            taskState={taskState}
-            onTaskChange={(taskId, patch) =>
-              setTaskState((prev) => ({
-                ...prev,
-                [taskId]: { ...prev[taskId], ...patch },
-              }))
-            }
-            onDraft={draft}
-            onReset={reset}
-          />
+          (() => {
+            const items = packetItems(result, taskState);
+            const counts = packetCounts(items);
+            const panel = (
+              <PacketPanel items={items} taskState={taskState} intake={intake} />
+            );
+            const sheet = (
+              <CheckSheet
+                intake={intake}
+                result={result}
+                taskState={taskState}
+                onTaskChange={(taskId, patch) =>
+                  setTaskState((prev) => ({
+                    ...prev,
+                    [taskId]: { ...prev[taskId], ...patch },
+                  }))
+                }
+                onDraft={draft}
+                onReset={reset}
+              />
+            );
+            return (
+              <>
+                <details className="mb-10 border-y border-rule/50 py-4 lg:hidden">
+                  <summary className="pu-action cursor-pointer text-slate">
+                    <span className="ml-1">
+                      Your packet — {counts.ready} of {counts.total} ready
+                    </span>
+                  </summary>
+                  <div className="mt-5">{panel}</div>
+                </details>
+
+                <div className="lg:grid lg:grid-cols-[minmax(0,40rem)_17rem] lg:gap-14">
+                  <div className="min-w-0">{sheet}</div>
+                  <aside className="hidden lg:block">
+                    <div className="sticky top-10 border-l border-rule/50 pl-6">
+                      {panel}
+                    </div>
+                  </aside>
+                </div>
+              </>
+            );
+          })()
         ) : null}
 
         {view === "letter" ? (
