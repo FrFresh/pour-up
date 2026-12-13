@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import CheckSheet from "@/components/CheckSheet";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
@@ -11,6 +11,7 @@ import PrintingCheck from "@/components/PrintingCheck";
 import ShakerLoader from "@/components/ShakerLoader";
 import { applyFacts, type Facts } from "@/lib/facts";
 import { packetCounts, packetItems } from "@/lib/packet";
+import { clearSession, loadSession, saveSession } from "@/lib/storage";
 import {
   EMPTY_INTAKE,
   type Intake,
@@ -36,6 +37,45 @@ export default function Home() {
   const [taskState, setTaskState] = useState<TaskStateMap>({});
   // Facts the applicant supplied once. Reused by every later draft.
   const [facts, setFacts] = useState<Facts>({});
+  // Nothing is written until the stored session has been read back, or the
+  // first render would overwrite it with empty state.
+  const [hydrated, setHydrated] = useState(false);
+  const [restoredAt, setRestoredAt] = useState<string | null>(null);
+
+  /*
+   * localStorage cannot be read during SSR, so the restore has to happen
+   * after mount — a lazy initializer would make the server and client render
+   * different trees. This runs once, on mount, and never again.
+   */
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    const saved = loadSession();
+    if (saved) {
+      setIntake(saved.intake);
+      setResult(saved.result);
+      setTaskState(saved.taskState ?? {});
+      setFacts(saved.facts ?? {});
+      if (saved.result) setView("check");
+      setRestoredAt(saved.savedAt);
+    }
+    setHydrated(true);
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (!hydrated) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      // No checklist means nothing worth keeping — and it means "Start over"
+      // genuinely clears storage instead of rewriting an empty session.
+      if (!result) clearSession();
+      else saveSession({ intake, result, taskState, facts });
+    }, 400);
+    return () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+    };
+  }, [hydrated, intake, result, taskState, facts]);
   const [letter, setLetter] = useState("");
   const [drafting, setDrafting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -118,6 +158,8 @@ export default function Home() {
   }
 
   function reset() {
+    clearSession();
+    setRestoredAt(null);
     setView("intake");
     setResult(null);
     setTaskState({});
@@ -183,6 +225,19 @@ export default function Home() {
             );
             return (
               <>
+                {restoredAt ? (
+                  <p className="pu-support mb-8">
+                    Picked up where you left off — saved in this browser on{" "}
+                    {new Date(restoredAt).toLocaleString("en-US", {
+                      month: "short",
+                      day: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                    . Start over clears it.
+                  </p>
+                ) : null}
+
                 <details className="mb-10 border-y border-rule/50 py-4 lg:hidden">
                   <summary className="pu-action cursor-pointer text-slate">
                     <span className="ml-1">
