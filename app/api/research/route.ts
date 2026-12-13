@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { getChecklist } from "@/lib/research";
 import { EMPTY_INTAKE, type Intake } from "@/lib/types";
 
@@ -21,6 +20,11 @@ function parseIntake(body: unknown): Intake | null {
   };
 }
 
+/**
+ * Streams newline-delimited progress events while the research runs, then a
+ * final result (or error) line. The work takes over two minutes, so the client
+ * needs real signal rather than a spinner guessing at it.
+ */
 export async function POST(request: Request) {
   let intake: Intake | null = null;
   try {
@@ -29,29 +33,53 @@ export async function POST(request: Request) {
     intake = null;
   }
   if (!intake) {
-    return NextResponse.json(
+    return Response.json(
       { error: "Business name and address are both required." },
       { status: 400 },
     );
   }
 
-  try {
-    const result = await getChecklist(intake);
-    console.log(
-      "[/api/research] result:",
-      JSON.stringify(
-        { ...result, steps: result.steps.length + " steps" },
-        null,
-        2,
-      ),
-    );
-    return NextResponse.json(result);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    console.error("[/api/research] failed:", err);
-    return NextResponse.json(
-      { error: `Research failed: ${message}` },
-      { status: 502 },
-    );
-  }
+  const theIntake = intake;
+  const encoder = new TextEncoder();
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      let closed = false;
+      const send = (obj: unknown) => {
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode(`${JSON.stringify(obj)}\n`));
+        } catch {
+          closed = true;
+        }
+      };
+
+      try {
+        const result = await getChecklist(theIntake, (event) =>
+          send({ type: "progress", ...event }),
+        );
+        send({ type: "progress", label: "Ready", progress: 100 });
+        send({ type: "result", result });
+        console.log(
+          `[/api/research] ${result.steps.length} steps · ${result.steps.reduce((n, s) => n + s.tasks.length, 0)} tasks${result.cached ? " (cached)" : ""}`,
+        );
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Unknown error";
+        console.error("[/api/research] failed:", err);
+        send({ type: "error", error: `Research failed: ${message}` });
+      } finally {
+        closed = true;
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "content-type": "application/x-ndjson; charset=utf-8",
+      "cache-control": "no-store, no-transform",
+      // Ask any proxy in front of us not to buffer the stream.
+      "x-accel-buffering": "no",
+    },
+  });
 }

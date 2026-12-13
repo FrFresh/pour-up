@@ -78,29 +78,69 @@ export default function Home() {
   }, [hydrated, intake, result, taskState, facts]);
   const [letter, setLetter] = useState("");
   const [drafting, setDrafting] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [statusLabel, setStatusLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function research() {
     setView("printing");
     setError(null);
+    setProgress(0);
+    setStatusLabel(null);
     try {
       const res = await fetch("/api/research", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(intake),
       });
-      const json = await readJson(res);
+
       if (!res.ok) {
+        const json = await readJson(res);
         throw new Error(
           typeof json?.error === "string"
             ? json.error
             : `Research failed (HTTP ${res.status}).`,
         );
       }
-      if (!json) throw new Error("The server returned an unreadable response.");
-      const result = json as unknown as ResearchResult;
-      console.log("[research]", result);
-      setResult(result);
+      if (!res.body) throw new Error("This browser cannot read the response.");
+
+      // Newline-delimited JSON: progress events, then a result or an error.
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let final: ResearchResult | null = null;
+      let streamError: string | null = null;
+
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          let msg: Record<string, unknown>;
+          try {
+            msg = JSON.parse(line);
+          } catch {
+            continue;
+          }
+          if (msg.type === "progress") {
+            if (typeof msg.progress === "number") setProgress(msg.progress);
+            if (typeof msg.label === "string") setStatusLabel(msg.label);
+          } else if (msg.type === "result") {
+            final = msg.result as ResearchResult;
+          } else if (msg.type === "error" && typeof msg.error === "string") {
+            streamError = msg.error;
+          }
+        }
+      }
+
+      if (streamError) throw new Error(streamError);
+      if (!final) throw new Error("The research ended without a checklist.");
+
+      console.log("[research]", final);
+      setResult(final);
       setTaskState({});
       setView("check");
     } catch (err) {
@@ -197,7 +237,9 @@ export default function Home() {
           <IntakeForm value={intake} onChange={setIntake} onSubmit={research} />
         ) : null}
 
-        {view === "printing" ? <PrintingCheck /> : null}
+        {view === "printing" ? (
+          <PrintingCheck progress={progress} label={statusLabel} />
+        ) : null}
 
         {view === "check" && result ? (
           (() => {

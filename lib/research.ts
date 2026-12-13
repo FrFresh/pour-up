@@ -29,6 +29,10 @@ export type SourceDoc = {
 
 type TavilyClient = ReturnType<typeof tavily>;
 
+/** Reported to the client so the loader reflects real work, not a timer. */
+export type ProgressEvent = { label: string; progress: number };
+export type OnProgress = (event: ProgressEvent) => void;
+
 /* ------------------------------------------------------------------ */
 /* Retrieval                                                           */
 /* ------------------------------------------------------------------ */
@@ -134,13 +138,23 @@ async function enrichTopPages(client: TavilyClient, docs: SourceDoc[]) {
   }
 }
 
-export async function gatherSources(intake: Intake): Promise<SourceDoc[]> {
+export async function gatherSources(
+  intake: Intake,
+  onProgress: OnProgress = () => {},
+): Promise<SourceDoc[]> {
   const apiKey = process.env.TAVILY_API_KEY;
   if (!apiKey) throw new Error("TAVILY_API_KEY is not set.");
   const client = tavily({ apiKey });
 
+  onProgress({ label: "Reading atlantapd.org…", progress: 4 });
   const [pinned, ...searches] = await Promise.all([
-    fetchPinned(client),
+    fetchPinned(client).then((docs) => {
+      onProgress({
+        label: `Read ${docs.length} canonical city pages`,
+        progress: 11,
+      });
+      return docs;
+    }),
     ...buildQueries(intake).map((q) =>
       client
         .search(q.query, {
@@ -187,6 +201,10 @@ export async function gatherSources(intake: Intake): Promise<SourceDoc[]> {
   }
 
   const docs = [...byUrl.values()];
+  onProgress({
+    label: `Found ${docs.length} official pages`,
+    progress: 15,
+  });
   await enrichTopPages(client, docs);
   console.log(
     `[research] ${docs.length} official sources (${docs.filter((d) => d.pinned).length} pinned)`,
@@ -685,11 +703,14 @@ function keepIfInSource(
 /* Build                                                               */
 /* ------------------------------------------------------------------ */
 
-export async function buildChecklist(intake: Intake): Promise<ResearchResult> {
+export async function buildChecklist(
+  intake: Intake,
+  onProgress: OnProgress = () => {},
+): Promise<ResearchResult> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not set.");
 
-  const sources = await gatherSources(intake);
+  const sources = await gatherSources(intake, onProgress);
   if (sources.length === 0) {
     throw new Error(
       "No official sources came back from atlantapd.org, atlantaga.gov, or dor.georgia.gov. Nothing to build a checklist from.",
@@ -702,10 +723,12 @@ export async function buildChecklist(intake: Intake): Promise<ResearchResult> {
   // Streamed: the SDK refuses long non-streaming requests, and the task
   // model pushed the response past that ceiling. finalMessage() gives the
   // same assembled Message the non-streaming call returned.
+  onProgress({ label: "Reading the requirements…", progress: 20 });
+
   // Streamed: the SDK refuses long non-streaming requests, and the task model
   // pushed the response past that ceiling. finalMessage() returns the same
   // assembled Message the non-streaming call gave us.
-  const message = await client.messages
+  const stream = client.messages
     .stream({
       model,
       max_tokens: 24000,
@@ -715,12 +738,36 @@ export async function buildChecklist(intake: Intake): Promise<ResearchResult> {
       // gets the tool call, and extractPayload falls back to raw JSON text.
       tool_choice: { type: "auto" },
       messages: [{ role: "user", content: buildUserMessage(intake, sources) }],
-    })
-    .finalMessage();
+    });
+
+  /*
+   * Real generation progress: count the JSON actually written. We cannot know
+   * the final length, so this saturates toward 88 rather than pretending to
+   * know a total — it never stalls and never overshoots.
+   */
+  let written = 0;
+  let lastSent = 20;
+  stream.on("streamEvent", (event) => {
+    if (event.type === "content_block_delta") {
+      const delta = event.delta as { text?: string; partial_json?: string };
+      written += (delta.partial_json ?? delta.text ?? "").length;
+      const pct = 20 + 68 * (1 - Math.exp(-written / 16000));
+      if (pct - lastSent >= 1) {
+        lastSent = pct;
+        onProgress({ label: "Writing your checklist…", progress: Math.round(pct) });
+      }
+    }
+  });
+
+  const message = await stream.finalMessage();
 
   console.log(
     `[research] stop_reason=${message.stop_reason} out_tokens=${message.usage.output_tokens} in_tokens=${message.usage.input_tokens}`,
   );
+  onProgress({
+    label: "Matching every line to a source quote…",
+    progress: 92,
+  });
   const raw = extractPayload(message);
   console.log(`[research] payload keys: ${Object.keys(raw).join(", ")} | steps: ${Array.isArray(raw.steps) ? raw.steps.length : "none"}`);
   const allTexts = sources.map((s) => s.content);
@@ -1045,14 +1092,19 @@ export function cacheKey(intake: Intake) {
   });
 }
 
-export async function getChecklist(intake: Intake): Promise<ResearchResult> {
+export async function getChecklist(
+  intake: Intake,
+  onProgress: OnProgress = () => {},
+): Promise<ResearchResult> {
   const key = cacheKey(intake);
   const hit = cache.get(key);
   if (hit) {
     console.log("[research] cache hit");
+    onProgress({ label: "Already checked — opening your checklist", progress: 100 });
     return { ...hit, cached: true };
   }
-  const result = await buildChecklist(intake);
+  const result = await buildChecklist(intake, onProgress);
+  onProgress({ label: "Itemizing your requirements…", progress: 98 });
   cache.set(key, result);
   return result;
 }
