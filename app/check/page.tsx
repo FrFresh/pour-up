@@ -7,6 +7,7 @@ import Header from "@/components/Header";
 import IntakeForm from "@/components/IntakeForm";
 import NpuLetter from "@/components/NpuLetter";
 import PrintingCheck from "@/components/PrintingCheck";
+import ShakerLoader from "@/components/ShakerLoader";
 import { EMPTY_INTAKE, type Intake, type ResearchResult } from "@/lib/types";
 
 type View = "intake" | "printing" | "check" | "letter";
@@ -139,26 +140,12 @@ export default function Home() {
 
         {view === "letter" ? (
           drafting ? (
-            <div>
-              <h1 className="pu-title">Letter to your NPU</h1>
-              <p className="pu-mono mt-3 flex items-center gap-2.5 text-[0.875rem] text-slate">
-                <span
-                  aria-hidden
-                  className="pu-pulse inline-block h-2 w-2 shrink-0 bg-cobalt"
-                />
+            <div className="flex flex-col items-center py-10 text-center">
+              <ShakerLoader size={170} />
+              <h1 className="pu-title mt-8">Letter to your NPU</h1>
+              <p className="pu-mono mt-4 text-[0.875rem] text-slate">
                 <span role="status">Drafting your letter…</span>
               </p>
-              <div className="pu-panel mt-8 px-5 py-6 md:px-8" aria-hidden>
-                <div className="space-y-3">
-                  {Array.from({ length: 10 }).map((_, i) => (
-                    <div
-                      key={i}
-                      className="h-3.5 bg-ink/6"
-                      style={{ width: `${70 + ((i * 17) % 28)}%` }}
-                    />
-                  ))}
-                </div>
-              </div>
             </div>
           ) : (
             <NpuLetter
