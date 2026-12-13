@@ -9,6 +9,7 @@ import NpuLetter from "@/components/NpuLetter";
 import PacketPanel from "@/components/PacketPanel";
 import PrintingCheck from "@/components/PrintingCheck";
 import ShakerLoader from "@/components/ShakerLoader";
+import { applyFacts, type Facts } from "@/lib/facts";
 import { packetCounts, packetItems } from "@/lib/packet";
 import {
   EMPTY_INTAKE,
@@ -33,6 +34,8 @@ export default function Home() {
   const [intake, setIntake] = useState<Intake>(EMPTY_INTAKE);
   const [result, setResult] = useState<ResearchResult | null>(null);
   const [taskState, setTaskState] = useState<TaskStateMap>({});
+  // Facts the applicant supplied once. Reused by every later draft.
+  const [facts, setFacts] = useState<Facts>({});
   const [letter, setLetter] = useState("");
   const [drafting, setDrafting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -99,10 +102,26 @@ export default function Home() {
     }
   }
 
+  /** Save answers once, then fill them into every draft already written. */
+  function saveFacts(patch: Facts) {
+    const next = { ...facts, ...patch };
+    setFacts(next);
+    setTaskState((prev) => {
+      const out: TaskStateMap = {};
+      for (const [id, st] of Object.entries(prev)) {
+        out[id] = st.composed
+          ? { ...st, composed: applyFacts(st.composed, next) }
+          : st;
+      }
+      return out;
+    });
+  }
+
   function reset() {
     setView("intake");
     setResult(null);
     setTaskState({});
+    setFacts({});
     setLetter("");
     setError(null);
   }
@@ -158,6 +177,8 @@ export default function Home() {
                 }
                 onDraft={draft}
                 onReset={reset}
+                facts={facts}
+                onSaveFacts={saveFacts}
               />
             );
             return (

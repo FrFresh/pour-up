@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { applyFacts, openBlanks, type Facts } from "@/lib/facts";
 import type { Intake, Task, TaskState, TaskStatus } from "@/lib/types";
 
 const KIND_LABEL: Record<Task["kind"], string> = {
@@ -38,6 +39,8 @@ export default function TaskCard({
   state,
   onChange,
   stepOfTask,
+  facts,
+  onSaveFacts,
 }: {
   task: Task;
   intake: Intake;
@@ -45,10 +48,16 @@ export default function TaskCard({
   state: TaskState;
   onChange: (patch: Partial<TaskState>) => void;
   stepOfTask: Record<string, number>;
+  facts: Facts;
+  onSaveFacts: (patch: Facts) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [answers, setAnswers] = useState<Facts>({});
+
+  // Anything the draft still needs that we have not been told yet.
+  const blanks = state.composed ? openBlanks(state.composed, facts) : [];
 
   const unlockedSteps = [
     ...new Set(task.unlocks.map((id) => stepOfTask[id]).filter(Boolean)),
@@ -61,7 +70,7 @@ export default function TaskCard({
       const res = await fetch("/api/compose", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ intake, task, licenseType }),
+        body: JSON.stringify({ intake, task, licenseType, facts }),
       });
       const text = await res.text();
       let json: Record<string, unknown> | null = null;
@@ -76,7 +85,8 @@ export default function TaskCard({
         );
       }
       onChange({
-        composed: json.body,
+        // Fill in anything already answered, even if the model re-emitted it.
+        composed: applyFacts(json.body, facts),
         subject: typeof json.subject === "string" ? json.subject : task.title,
       });
     } catch (err) {
@@ -213,7 +223,46 @@ export default function TaskCard({
               style={{ minHeight: "22rem" }}
               className="pu-field w-full resize-y leading-7"
             />
-            <div className="mt-3 flex flex-wrap items-center gap-2">
+            {blanks.length > 0 ? (
+              <div className="mt-4 border-l-2 border-cobalt pl-4">
+                <p className="pu-action text-slate">
+                  Fill in the blanks — asked once, reused everywhere
+                </p>
+                <div className="mt-3 space-y-3">
+                  {blanks.map((b) => (
+                    <label key={b.key} className="block">
+                      <span className="pu-support">
+                        {b.key.toLowerCase()}
+                        {b.hint ? ` — ${b.hint}` : ""}
+                      </span>
+                      <input
+                        className="pu-field mt-1"
+                        value={answers[b.key] ?? ""}
+                        onChange={(e) =>
+                          setAnswers((a) => ({ ...a, [b.key]: e.target.value }))
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const filled = Object.fromEntries(
+                      Object.entries(answers).filter(([, v]) => v.trim()),
+                    );
+                    if (Object.keys(filled).length === 0) return;
+                    onSaveFacts(filled);
+                    setAnswers({});
+                  }}
+                  className="pu-button pu-action mt-3"
+                >
+                  Save and fill in
+                </button>
+              </div>
+            ) : null}
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={copy}

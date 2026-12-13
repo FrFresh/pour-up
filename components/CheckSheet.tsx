@@ -1,5 +1,6 @@
 "use client";
 
+import type { Facts } from "@/lib/facts";
 import { packetCounts, packetItems } from "@/lib/packet";
 import TaskCard from "./TaskCard";
 import {
@@ -92,6 +93,8 @@ export default function CheckSheet({
   onTaskChange,
   onDraft,
   onReset,
+  facts,
+  onSaveFacts,
 }: {
   intake: Intake;
   result: ResearchResult;
@@ -99,6 +102,8 @@ export default function CheckSheet({
   onTaskChange: (taskId: string, patch: Record<string, unknown>) => void;
   onDraft: () => void;
   onReset: () => void;
+  facts: Facts;
+  onSaveFacts: (patch: Facts) => void;
 }) {
   // Which step each task belongs to, so "Needed for steps 4 and 6" is real.
   const stepOfTask: Record<string, number> = {};
@@ -187,6 +192,8 @@ export default function CheckSheet({
             taskState={taskState}
             onTaskChange={onTaskChange}
             stepOfTask={stepOfTask}
+            facts={facts}
+            onSaveFacts={onSaveFacts}
           />
         ))}
       </ol>
@@ -340,6 +347,8 @@ function LineItem({
   taskState,
   onTaskChange,
   stepOfTask,
+  facts,
+  onSaveFacts,
 }: {
   step: ResearchStep;
   index: number;
@@ -349,6 +358,8 @@ function LineItem({
   taskState: TaskStateMap;
   onTaskChange: (taskId: string, patch: Record<string, unknown>) => void;
   stepOfTask: Record<string, number>;
+  facts: Facts;
+  onSaveFacts: (patch: Facts) => void;
 }) {
   const doneCount = step.tasks.filter((t) => taskState[t.id]?.done).length;
   const allDone = step.tasks.length > 0 && doneCount === step.tasks.length;
@@ -399,6 +410,8 @@ function LineItem({
                 state={taskState[task.id] ?? {}}
                 onChange={(patch) => onTaskChange(task.id, patch)}
                 stepOfTask={stepOfTask}
+                facts={facts}
+                onSaveFacts={onSaveFacts}
               />
             ))}
           </ul>
