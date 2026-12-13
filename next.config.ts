@@ -6,6 +6,9 @@ import type { NextConfig } from "next";
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 
 const nextConfig: NextConfig = {
+  async redirects() {
+    return [{ source: "/check", destination: "/checklist", permanent: true }];
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

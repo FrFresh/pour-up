@@ -51,34 +51,6 @@ export function labelFor(
   return list.find((o) => o.value === value)?.label ?? value;
 }
 
-/** A form or document a step requires. */
-export type DocumentRef = {
-  name: string;
-  /** Official URL for the form, copied from a retrieved page. null when none was found. */
-  url: string | null;
-  /** Verbatim passage from a source page that names this document. */
-  context: string | null;
-};
-
-/** One actionable step in the licensing checklist. */
-export type ResearchStep = {
-  title: string;
-  explanation: string;
-  documents: DocumentRef[];
-  fee: string | null;
-  agency: string;
-  effort: string;
-  source_url: string;
-  /** Year or date the source document states, when it states one. */
-  source_date: string | null;
-  /** Short verbatim passage from source_url supporting this step. */
-  evidence_quote: string;
-  /** True when evidence_quote was found in the fetched text for source_url. */
-  verified: boolean;
-  /** Why verification failed, or why a fee/date was stripped. */
-  verification_note: string | null;
-};
-
 /** One row of the annual license fee table, each verified on its own quote. */
 export type FeeScheduleRow = {
   label: string;
@@ -96,6 +68,81 @@ export type OfficeContact = {
   hours: string | null;
   source_url: string;
 };
+
+export const TASK_KINDS = [
+  "download",
+  "draft",
+  "commission",
+  "gather",
+  "confirm",
+] as const;
+export type TaskKind = (typeof TASK_KINDS)[number];
+
+/** A timing claim, only ever shown when a source states it. */
+export type SourcedTiming = {
+  text: string;
+  quote: string;
+  source_url: string;
+};
+
+/** One thing the applicant can actually do right now. */
+export type Task = {
+  id: string;
+  title: string;
+  kind: TaskKind;
+  /** Who does it or who to contact. null unless a source says. */
+  who: string | null;
+  /** The exact passage that requires this task. */
+  requirement_quote: string;
+  source_url: string;
+  /** Direct official file. Only ever set for kind "download". */
+  official_url: string | null;
+  /** For "gather": what the document must show, per the source. */
+  checklist: string[];
+  /** For "confirm": the exact question to put to the agency. */
+  question: string | null;
+  depends_on: string[];
+  unlocks: string[];
+  /** True when requirement_quote was found in the fetched source text. */
+  verified: boolean;
+  verification_note: string | null;
+  /** Set when code changed the model's kind, with the reason. */
+  reclassified_from: TaskKind | null;
+};
+
+/** One actionable step in the licensing checklist. */
+export type ResearchStep = {
+  title: string;
+  /** What the applicant will have once this step is done. */
+  outcome: string;
+  /** One sourced sentence on why it matters, or null. */
+  why_it_matters: string | null;
+  tasks: Task[];
+  fee: string | null;
+  agency: string;
+  /** Only ever non-null when a source states the timing. */
+  timing: SourcedTiming | null;
+  source_url: string;
+  source_date: string | null;
+  evidence_quote: string;
+  verified: boolean;
+  verification_note: string | null;
+};
+
+export type TaskStatus = "confirmed" | "not_approved" | "waiting";
+
+/** Per-task progress held in the client. */
+export type TaskState = {
+  done?: boolean;
+  /** For "confirm" tasks: what the agency actually said. */
+  status?: TaskStatus;
+  notes?: string;
+  /** Generated request or draft, after any edits. */
+  composed?: string;
+  subject?: string;
+};
+
+export type TaskStateMap = Record<string, TaskState>;
 
 export type ResearchResult = {
   license_summary: string;

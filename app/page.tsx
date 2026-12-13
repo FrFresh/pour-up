@@ -30,13 +30,14 @@ export default function Home() {
               line.
             </p>
             <Link
-              href="/check"
+              href="/checklist"
               className="pu-button pu-action mt-8 border-paper bg-paper text-cobalt hover:bg-paper hover:text-cobalt"
             >
-              Check my application
+              Build my checklist
             </Link>
-            <p className="pu-action mt-6 text-paper">
-              Liquor license application support
+            <p className="mt-6 max-w-[30rem] text-paper">
+              Five questions, then a step-by-step list with the city&apos;s own
+              sources. You file with the city when you&apos;re ready.
             </p>
           </div>
         </div>
@@ -93,8 +94,8 @@ export default function Home() {
         </p>
 
         <div className="mt-12 border-t border-rule/50 pt-8">
-          <Link href="/check" className="pu-button pu-action">
-            Check my application
+          <Link href="/checklist" className="pu-button pu-action">
+            Build my checklist
           </Link>
           <p className="pu-support mt-4">
             Preparation only. You still file the application with the city

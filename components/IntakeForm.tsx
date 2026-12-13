@@ -26,7 +26,7 @@ export default function IntakeForm({ value, onChange, onSubmit, busy }: Props) {
       }}
     >
       <div className="mb-12">
-        <h1 className="pu-editorial">Check your application before you file.</h1>
+        <h1 className="pu-editorial">Build your checklist before you file.</h1>
         <p className="mt-5 max-w-[34rem] text-slate">
           Pour Up reads the City of Atlanta and Georgia Department of Revenue
           sources, then itemizes every step, document and fee — with a source
@@ -153,7 +153,7 @@ export default function IntakeForm({ value, onChange, onSubmit, busy }: Props) {
           aria-busy={busy}
           className="pu-button pu-action w-full sm:w-auto"
         >
-          {busy ? "Reading atlantapd.org…" : "Check my application"}
+          {busy ? "Reading atlantapd.org…" : "Build my checklist"}
         </button>
       </div>
     </form>

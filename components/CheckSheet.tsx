@@ -1,13 +1,14 @@
 "use client";
 
+import TaskCard from "./TaskCard";
 import {
   BUSINESS_TYPES,
   labelFor,
-  type DocumentRef,
   type Intake,
   type OfficeContact,
   type ResearchResult,
   type ResearchStep,
+  type TaskStateMap,
 } from "@/lib/types";
 
 function firstAmount(fee: string | null): number | null {
@@ -86,18 +87,27 @@ function MetaRow({ label, value }: { label: string; value: string }) {
 export default function CheckSheet({
   intake,
   result,
-  done,
-  onToggle,
+  taskState,
+  onTaskChange,
   onDraft,
   onReset,
 }: {
   intake: Intake;
   result: ResearchResult;
-  done: Record<number, boolean>;
-  onToggle: (i: number) => void;
+  taskState: TaskStateMap;
+  onTaskChange: (taskId: string, patch: Record<string, unknown>) => void;
   onDraft: () => void;
   onReset: () => void;
 }) {
+  // Which step each task belongs to, so "Needed for steps 4 and 6" is real.
+  const stepOfTask: Record<string, number> = {};
+  result.steps.forEach((step, i) =>
+    step.tasks.forEach((t) => {
+      stepOfTask[t.id] = i + 1;
+    }),
+  );
+  const allTasks = result.steps.flatMap((s) => s.tasks);
+  const tasksDone = allTasks.filter((t) => taskState[t.id]?.done).length;
   const fees = result.steps
     .map((s) => firstAmount(s.fee))
     .filter((n): n is number => n !== null);
@@ -115,9 +125,10 @@ export default function CheckSheet({
         : `${money(scheduleLow)}–${money(scheduleHigh)}`
       : null;
 
-  const doneCount = result.steps.filter((_, i) => done[i]).length;
   const checked = result.steps.filter((s) => s.verified).length;
-  const progress = Math.round((doneCount / result.steps.length) * 100);
+  const progress = allTasks.length
+    ? Math.round((tasksDone / allTasks.length) * 100)
+    : 0;
 
   return (
     <div>
@@ -150,9 +161,9 @@ export default function CheckSheet({
             />
           </div>
           <p className="pu-mono mt-2 text-[0.8125rem] text-slate">
-            {doneCount} of {result.steps.length} done ·{" "}
+            {tasksDone} of {allTasks.length} items done ·{" "}
             <span className="text-pine">
-              {checked} of {result.steps.length} checked against a source
+              {checked} of {result.steps.length} steps source verified
             </span>
           </p>
         </div>
@@ -171,8 +182,11 @@ export default function CheckSheet({
             step={step}
             index={i}
             total={result.steps.length}
-            done={!!done[i]}
-            onToggle={() => onToggle(i)}
+            intake={intake}
+            licenseType={result.license_type}
+            taskState={taskState}
+            onTaskChange={onTaskChange}
+            stepOfTask={stepOfTask}
           />
         ))}
       </ol>
@@ -287,40 +301,6 @@ export default function CheckSheet({
   );
 }
 
-function DocumentRow({ doc }: { doc: DocumentRef }) {
-  return (
-    <li className="border-t border-rule/40 py-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-        <span className="text-[0.9375rem]">{doc.name}</span>
-        {doc.url ? (
-          <a
-            href={doc.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="pu-action shrink-0 text-cobalt underline underline-offset-4"
-          >
-            {domainOf(doc.url)} ↗
-          </a>
-        ) : (
-          <span className="pu-status pu-status-missing shrink-0">
-            No link found
-          </span>
-        )}
-      </div>
-      {doc.context ? (
-        <details className="mt-2">
-          <summary className="pu-action cursor-pointer text-slate">
-            <span className="ml-1">Quickview</span>
-          </summary>
-          <blockquote className="mt-2 border-l-2 border-rule pl-4 text-[0.875rem] text-slate">
-            &ldquo;{doc.context}&rdquo;
-          </blockquote>
-        </details>
-      ) : null}
-    </li>
-  );
-}
-
 function FilingOffice({ office }: { office: OfficeContact }) {
   return (
     <section className="mt-12 border-t border-rule/50 pt-6">
@@ -355,35 +335,37 @@ function LineItem({
   step,
   index,
   total,
-  done,
-  onToggle,
+  intake,
+  licenseType,
+  taskState,
+  onTaskChange,
+  stepOfTask,
 }: {
   step: ResearchStep;
   index: number;
   total: number;
-  done: boolean;
-  onToggle: () => void;
+  intake: Intake;
+  licenseType: string;
+  taskState: TaskStateMap;
+  onTaskChange: (taskId: string, patch: Record<string, unknown>) => void;
+  stepOfTask: Record<string, number>;
 }) {
+  const doneCount = step.tasks.filter((t) => taskState[t.id]?.done).length;
+  const allDone = step.tasks.length > 0 && doneCount === step.tasks.length;
+
   return (
     <li className="border-t border-rule/50 py-8 last:border-b last:border-rule/50">
-      <div className={done ? "opacity-55 transition-opacity" : "transition-opacity"}>
-        <div className="flex flex-wrap items-center gap-3">
+      <div className={allDone ? "opacity-55 transition-opacity" : "transition-opacity"}>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <span className="pu-action text-slate">
             Step {String(index + 1).padStart(2, "0")} of{" "}
             {String(total).padStart(2, "0")}
           </span>
-          {step.verified ? (
-            <span className="pu-status pu-status-checked">
-              <CheckIcon />
-              Checked
+          {step.tasks.length > 0 ? (
+            <span className="pu-mono text-[0.8125rem] text-slate">
+              {doneCount} of {step.tasks.length} done
             </span>
-          ) : (
-            <span className="pu-status pu-status-review">
-              <ReviewIcon />
-              Needs review
-            </span>
-          )}
-          {done ? <span className="pu-status pu-status-done">Done</span> : null}
+          ) : null}
         </div>
 
         <div className="mt-3 flex items-baseline gap-3">
@@ -400,23 +382,43 @@ function LineItem({
           <p className="pu-support mt-1">{step.fee}</p>
         ) : null}
 
-        <p className="mt-3 text-slate">{step.explanation}</p>
+        {step.outcome ? <p className="mt-3 text-slate">{step.outcome}</p> : null}
 
-        {step.documents.length > 0 ? (
-          <div className="mt-6">
-            <h4 className="pu-action text-slate">Documents</h4>
-            <ul className="mt-2">
-              {step.documents.map((doc, i) => (
-                <DocumentRow key={`${doc.name}-${i}`} doc={doc} />
-              ))}
-            </ul>
-          </div>
+        {step.why_it_matters ? (
+          <p className="pu-support mt-2">{step.why_it_matters}</p>
         ) : null}
 
-        <p className="pu-support mt-5">
-          {step.agency}
-          {step.effort ? ` · ${step.effort}` : ""}
-        </p>
+        {step.tasks.length > 0 ? (
+          <ul className="mt-6">
+            {step.tasks.map((task) => (
+              <TaskCard
+                key={task.id}
+                task={task}
+                intake={intake}
+                licenseType={licenseType}
+                state={taskState[task.id] ?? {}}
+                onChange={(patch) => onTaskChange(task.id, patch)}
+                stepOfTask={stepOfTask}
+              />
+            ))}
+          </ul>
+        ) : null}
+
+        <p className="pu-support mt-6">{step.agency}</p>
+
+        {step.timing ? (
+          <p className="pu-support mt-1">
+            {step.timing.text} —{" "}
+            <a
+              href={step.timing.source_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-cobalt underline underline-offset-4"
+            >
+              as stated by {domainOf(step.timing.source_url)} ↗
+            </a>
+          </p>
+        ) : null}
 
         {!step.verified ? (
           <div className="mt-4 bg-peach px-4 py-3">
@@ -429,46 +431,32 @@ function LineItem({
           </div>
         ) : null}
 
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <label className="flex min-h-11 cursor-pointer items-center gap-2.5">
-            <input
-              type="checkbox"
-              checked={done}
-              onChange={onToggle}
-              className="h-5 w-5 accent-cobalt"
-            />
-            <span className="pu-action text-slate">
-              {done ? "Done" : "Mark done"}
+        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+          {step.verified ? (
+            <span className="pu-status pu-status-checked">
+              <CheckIcon />
+              Source verified
             </span>
-          </label>
-
-          <span className="flex items-center gap-3">
-            {step.source_date ? (
-              <span className="pu-mono text-[0.8125rem] text-slate">
-                {step.source_date}
-              </span>
-            ) : null}
-            <a
-              href={step.source_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="pu-action text-cobalt underline underline-offset-4"
-            >
-              {domainOf(step.source_url)} ↗
-            </a>
-          </span>
+          ) : (
+            <span className="pu-status pu-status-review">
+              <ReviewIcon />
+              Needs review
+            </span>
+          )}
+          {step.source_date ? (
+            <span className="pu-mono text-[0.8125rem] text-slate">
+              {step.source_date}
+            </span>
+          ) : null}
+          <a
+            href={step.source_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="pu-action text-cobalt underline underline-offset-4"
+          >
+            {domainOf(step.source_url)} ↗
+          </a>
         </div>
-
-        {step.evidence_quote ? (
-          <details className="mt-4">
-            <summary className="pu-action cursor-pointer text-slate">
-              <span className="ml-1">Evidence</span>
-            </summary>
-            <blockquote className="mt-3 border-l-2 border-rule pl-4 text-[0.9375rem] text-slate">
-              &ldquo;{step.evidence_quote}&rdquo;
-            </blockquote>
-          </details>
-        ) : null}
       </div>
     </li>
   );

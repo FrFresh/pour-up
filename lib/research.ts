@@ -5,12 +5,15 @@ import {
   BUSINESS_TYPES,
   ENTITY_TYPES,
   labelFor,
-  type DocumentRef,
   type FeeScheduleRow,
   type Intake,
   type OfficeContact,
   type ResearchResult,
   type ResearchStep,
+  type SourcedTiming,
+  type Task,
+  type TaskKind,
+  TASK_KINDS,
 } from "./types";
 
 const CITY_DOMAINS = ["atlantapd.org", "atlantaga.gov"];
@@ -261,10 +264,6 @@ function flatten(text: string) {
   return text.replace(/\s+/g, " ");
 }
 
-function sameUrl(a: string, b: string) {
-  const strip = (u: string) => u.trim().replace(/[).,;]+$/, "").replace(/\/$/, "").toLowerCase();
-  return strip(a) === strip(b);
-}
 
 /** A document URL counts only if it was written on a page we actually fetched. */
 function urlAppears(url: string, texts: string[]) {
@@ -283,31 +282,6 @@ function needlesFor(name: string): string[] {
   return needles.filter((n) => n.length >= 6);
 }
 
-/**
- * Pull the passage around the document's name for the quickview panel.
- * Weighted forward: what follows a form's name is what explains it.
- */
-function findContext(name: string, texts: string[]): string | null {
-  for (const needle of needlesFor(name)) {
-    for (const raw of texts) {
-      const flat = flatten(raw);
-      const i = flat.toLowerCase().indexOf(needle);
-      if (i === -1) continue;
-      const start = Math.max(0, i - 40);
-      const end = Math.min(flat.length, i + needle.length + 260);
-      const slice = flat
-        .slice(start, end)
-        // markdown links read badly in a quote; keep the label, drop the target
-        .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-        .replace(/<\/?u>/g, "")
-        .replace(/[*_#>|`]/g, "")
-        .trim();
-      if (slice.length < 20) continue;
-      return `${start > 0 ? "…" : ""}${slice}${end < flat.length ? "…" : ""}`;
-    }
-  }
-  return null;
-}
 
 /** Every markdown link on an official page: [label](url). */
 function buildLinkIndex(texts: string[]): { label: string; url: string }[] {
@@ -375,28 +349,93 @@ const CHECKLIST_TOOL: Anthropic.Tool = {
           type: "object",
           properties: {
             title: { type: "string", description: "Short imperative title." },
-            explanation: {
+            outcome: {
               type: "string",
-              description: "2-3 plain-English sentences for a busy owner. No legalese.",
+              description:
+                "ONE sentence naming what the applicant will have in hand when this step is done.",
             },
-            documents: {
+            why_it_matters: {
+              type: ["string", "null"],
+              description:
+                "ONE sentence, supported by evidence_quote. null if no source supports one.",
+            },
+            tasks: {
               type: "array",
               description:
-                "Forms or documents this step needs. Empty array if the sources name none.",
+                "The concrete things the applicant does for this step. 1-5 of them.",
               items: {
                 type: "object",
                 properties: {
-                  name: {
+                  id: {
                     type: "string",
-                    description: "Document name exactly as the source names it.",
+                    description:
+                      "Unique id across the whole checklist, e.g. 's2t1'.",
                   },
-                  url: {
+                  title: {
+                    type: "string",
+                    description:
+                      "Plain verb first, e.g. 'Order the distance survey'.",
+                  },
+                  kind: {
+                    type: "string",
+                    enum: ["download", "draft", "commission", "gather", "confirm"],
+                    description:
+                      "download = a city-issued form with a real link. commission = needs a licensed or certified third party (survey, CPA statement, notarization) — NEVER draft. gather = something the applicant already owns. confirm = a question for an agency. draft = a letter or cover sheet writable from the intake answers.",
+                  },
+                  who: {
                     type: ["string", "null"],
                     description:
-                      "If an excerpt contains a markdown link to this form or the page hosting it, copy that URL EXACTLY as written. Otherwise null. Never guess or construct a URL.",
+                      "Who performs it or who to contact. null unless a source states it.",
+                  },
+                  requirement_quote: {
+                    type: "string",
+                    description:
+                      "VERBATIM passage from source_url's excerpt that requires this task.",
+                  },
+                  source_url: {
+                    type: "string",
+                    description: "URL copied EXACTLY from the retrieved sources.",
+                  },
+                  official_url: {
+                    type: ["string", "null"],
+                    description:
+                      "ONLY for kind 'download': a direct link to the form, copied exactly from an excerpt. null for every other kind.",
+                  },
+                  checklist: {
+                    type: "array",
+                    items: { type: "string" },
+                    description:
+                      "ONLY for kind 'gather': what the document must show, per the source. Empty array otherwise.",
+                  },
+                  question: {
+                    type: ["string", "null"],
+                    description:
+                      "ONLY for kind 'confirm': the exact question to put to the agency. null otherwise.",
+                  },
+                  depends_on: {
+                    type: "array",
+                    items: { type: "string" },
+                    description: "Task ids that must happen first. Usually empty.",
+                  },
+                  unlocks: {
+                    type: "array",
+                    items: { type: "string" },
+                    description: "Task ids this one unblocks. Usually empty.",
                   },
                 },
-                required: ["name", "url"],
+                required: [
+                  "id",
+                  "title",
+                  "kind",
+                  "who",
+                  "requirement_quote",
+                  "source_url",
+                  "official_url",
+                  "checklist",
+                  "question",
+                  "depends_on",
+                  "unlocks",
+                ],
               },
             },
             fee: {
@@ -405,7 +444,20 @@ const CHECKLIST_TOOL: Anthropic.Tool = {
                 "Fee exactly as stated by the source. null unless evidence_quote contains that exact number.",
             },
             agency: { type: "string", description: "Responsible office." },
-            effort: { type: "string", description: "Short effort or wait estimate." },
+            timing: {
+              type: ["object", "null"],
+              description:
+                "ONLY when a source states a duration or wait. null otherwise — never estimate.",
+              properties: {
+                text: { type: "string", description: "The timing as stated." },
+                quote: {
+                  type: "string",
+                  description: "VERBATIM passage containing that timing.",
+                },
+                source_url: { type: "string" },
+              },
+              required: ["text", "quote", "source_url"],
+            },
             source_url: {
               type: "string",
               description: "URL copied EXACTLY from the retrieved sources.",
@@ -413,7 +465,7 @@ const CHECKLIST_TOOL: Anthropic.Tool = {
             source_date: {
               type: ["string", "null"],
               description:
-                "Year or date the source document itself states (e.g. '2026' or 'FY2027'). null if the document states none.",
+                "Year or date the source document itself states (e.g. '2026'). null if none.",
             },
             evidence_quote: {
               type: "string",
@@ -423,11 +475,12 @@ const CHECKLIST_TOOL: Anthropic.Tool = {
           },
           required: [
             "title",
-            "explanation",
-            "documents",
+            "outcome",
+            "why_it_matters",
+            "tasks",
             "fee",
             "agency",
-            "effort",
+            "timing",
             "source_url",
             "source_date",
             "evidence_quote",
@@ -541,7 +594,19 @@ HARD RULES:
 - Personalize to the intake: renewal steps only for a renewal, new-application steps only for a new license, live-entertainment steps only when live entertainment is checked.
 - Order steps the way the owner should actually do them, earliest first.
 - Cover the whole path to a license in hand, including every stage the sources actually describe: zoning and distance checks, site documents, the NPU vote, filing on ATLBIZ, background clearances and fingerprinting, health/building/fire inspections, the public notice period, the License Review Board hearing, mayoral approval, printing the license, and the Georgia Department of Revenue state license (Georgia Tax Center forms, tax clearance, any surety bond). Leave out only the stages no source supports.
-- documents: when an excerpt contains a markdown link, for example [Alcohol License Required Forms](https://www.atlantapd.org/...), copy that URL into the matching document's url field exactly. If no link for that document appears in the excerpts, use null. A wrong link is worse than no link.
+
+TASKS — every step splits into 1 to 5 things the applicant can act on today:
+- Each task carries its own requirement_quote, copied VERBATIM from its source_url's excerpt. Same rule as evidence_quote: it must appear literally.
+- outcome: ONE sentence naming what the applicant will have in hand once the step is done. why_it_matters: ONE sentence supported by the evidence, or null.
+- Classify each task by who can actually do it:
+  - "commission" — anything requiring a licensed or certified third party: a distance or certified survey, a CPA statement, anything notarized. NEVER classify these as "draft" or "download". We can only write the request that hires them.
+  - "download" — a city or state issued form, and ONLY when an excerpt contains a direct link you can copy verbatim into official_url. No link, no "download".
+  - "gather" — something the applicant already owns or can produce alone (a lease, a menu, photo ID). Put what it must show in checklist, taken from the source.
+  - "confirm" — a question only an agency can answer. Put the exact question in question, and who to ask in who.
+  - "draft" — a plain letter or cover sheet writable from the business name, address, entity type and application type.
+- NEVER mark a certified, sealed or notarized document as "draft" or "download". We do not produce official forms or certified documents.
+- Never state whether a location is or is not eligible, qualifies, or complies. Where eligibility is in question, write a "confirm" task that asks the agency and leave the answer to them.
+- timing: ONLY when a source states a duration or wait, with a verbatim quote containing it. Never estimate how long anything takes. If no source states it, timing is null.
 - Keep a step-specific fee ON its step: an application filing fee belongs on the filing step, a fingerprint fee on the fingerprint step. Do NOT move those into fee_schedule.
 - fee_schedule is ONLY for the annual license fee table by license type. If a source lists one, copy the rows that could apply to this business. Each row needs its own verbatim quote containing that row's amount.
 - office_contact: if a source states where the application is filed — office name, street address, phone, hours — record it with one verbatim quote containing those details.
@@ -634,14 +699,24 @@ export async function buildChecklist(intake: Intake): Promise<ResearchResult> {
   const client = new Anthropic({ apiKey });
   const model = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 
-  const message = await client.messages.create({
-    model,
-    max_tokens: 16000,
-    system: SYSTEM_PROMPT,
-    tools: [CHECKLIST_TOOL],
-    tool_choice: { type: "auto" },
-    messages: [{ role: "user", content: buildUserMessage(intake, sources) }],
-  });
+  // Streamed: the SDK refuses long non-streaming requests, and the task
+  // model pushed the response past that ceiling. finalMessage() gives the
+  // same assembled Message the non-streaming call returned.
+  // Streamed: the SDK refuses long non-streaming requests, and the task model
+  // pushed the response past that ceiling. finalMessage() returns the same
+  // assembled Message the non-streaming call gave us.
+  const message = await client.messages
+    .stream({
+      model,
+      max_tokens: 24000,
+      system: SYSTEM_PROMPT,
+      tools: [CHECKLIST_TOOL],
+      // Some models reject a forced tool_choice; "auto" plus the system prompt
+      // gets the tool call, and extractPayload falls back to raw JSON text.
+      tool_choice: { type: "auto" },
+      messages: [{ role: "user", content: buildUserMessage(intake, sources) }],
+    })
+    .finalMessage();
 
   console.log(
     `[research] stop_reason=${message.stop_reason} out_tokens=${message.usage.output_tokens} in_tokens=${message.usage.input_tokens}`,
@@ -694,11 +769,13 @@ export async function buildChecklist(intake: Intake): Promise<ResearchResult> {
 
     steps.push({
       title,
-      explanation: String(s.explanation ?? "").trim(),
-      documents: buildDocuments(s.documents, sourceText, allTexts, linkIndex),
+      outcome: String(s.outcome ?? "").trim(),
+      // "sourced, or omit" — if the step itself didn't verify, drop it.
+      why_it_matters: verified ? cleanNullable(s.why_it_matters) : null,
+      tasks: buildTasks(s.tasks, textByUrl, linkIndex, agencyOf(s)),
       fee,
-      agency: String(s.agency ?? "").trim(),
-      effort: String(s.effort ?? "").trim(),
+      agency: agencyOf(s),
+      timing: buildTiming(s.timing, textByUrl),
       source_url: url,
       source_date: sourceDate,
       evidence_quote: quote,
@@ -785,12 +862,23 @@ export async function buildChecklist(intake: Intake): Promise<ResearchResult> {
     }
   }
 
-  const docCount = steps.reduce((n, s) => n + s.documents.length, 0);
-  const linked = steps.reduce(
-    (n, s) => n + s.documents.filter((d) => d.url).length,
-    0,
+  // depends_on / unlocks may point at tasks that were dropped — prune them.
+  const ids = new Set(steps.flatMap((s) => s.tasks.map((t) => t.id)));
+  for (const step of steps) {
+    for (const t of step.tasks) {
+      t.depends_on = t.depends_on.filter((id) => ids.has(id) && id !== t.id);
+      t.unlocks = t.unlocks.filter((id) => ids.has(id) && id !== t.id);
+    }
+  }
+
+  const allTasks = steps.flatMap((s) => s.tasks);
+  const byKind = allTasks.reduce<Record<string, number>>((acc, t) => {
+    acc[t.kind] = (acc[t.kind] ?? 0) + 1;
+    return acc;
+  }, {});
+  console.log(
+    `[verify] ${allTasks.filter((t) => t.verified).length}/${allTasks.length} tasks quote-verified · ${JSON.stringify(byKind)} · ${allTasks.filter((t) => t.reclassified_from).length} reclassified`,
   );
-  console.log(`[verify] ${linked}/${docCount} documents resolved to an official link`);
 
   const unverified = steps.filter((s) => !s.verified).length;
   console.log(
@@ -809,44 +897,135 @@ export async function buildChecklist(intake: Intake): Promise<ResearchResult> {
   };
 }
 
-/** Verify every document link against the pages we fetched; never guess one. */
-function buildDocuments(
-  rawDocs: unknown,
-  stepText: string,
-  allTexts: string[],
+function agencyOf(s: Record<string, unknown>) {
+  return String(s.agency ?? "").trim();
+}
+
+/** Timing is a claim about the world: it needs a quote like a fee does. */
+function buildTiming(
+  rawTiming: unknown,
+  textByUrl: Map<string, string>,
+): SourcedTiming | null {
+  if (!rawTiming || typeof rawTiming !== "object") return null;
+  const t = rawTiming as Record<string, unknown>;
+  const text = cleanNullable(t.text);
+  const quote = String(t.quote ?? "").trim();
+  const url = typeof t.source_url === "string" ? t.source_url : "";
+  const sourceText = textByUrl.get(url);
+  if (!text || !sourceText) return null;
+  if (!quoteAppears(quote, sourceText)) {
+    console.warn("[verify] stripped unsourced timing:", text);
+    return null;
+  }
+  // The duration itself has to be inside the quote, not just nearby.
+  const nq = norm(quote);
+  const numbers = (text.match(/\d+/g) ?? []).filter((n) => nq.includes(n));
+  const words = /(day|week|month|year|hour|business day|immediately)/i.test(text)
+    ? /(day|week|month|year|hour|immediately)/i.test(quote)
+    : false;
+  if (numbers.length === 0 && !words) {
+    console.warn("[verify] stripped timing not carried by its quote:", text);
+    return null;
+  }
+  return { text, quote, source_url: url };
+}
+
+const CERTIFIED =
+  /(certified|notariz|notary|sealed|licensed surveyor|cpa|public accountant|survey)/i;
+
+/**
+ * Tasks are the only thing the UI offers an action on, so each one is checked:
+ * its quote must be real, its download link must be real, and a form we cannot
+ * actually produce is never left classified as something we would produce.
+ */
+function buildTasks(
+  rawTasks: unknown,
+  textByUrl: Map<string, string>,
   linkIndex: { label: string; url: string }[],
-): DocumentRef[] {
-  if (!Array.isArray(rawDocs)) return [];
-  // Look in the step's own page first so the quickview matches its source.
-  const ordered = [stepText, ...allTexts.filter((t) => t !== stepText)];
-  const docs: DocumentRef[] = [];
+  agency: string,
+): Task[] {
+  if (!Array.isArray(rawTasks)) return [];
+  const allTexts = [...textByUrl.values()];
+  const tasks: Task[] = [];
 
-  for (const entry of rawDocs as unknown[]) {
-    const d = (
-      typeof entry === "string" ? { name: entry, url: null } : entry
-    ) as Record<string, unknown>;
-    const name = String(d?.name ?? "").trim();
-    if (!name) continue;
-
-    let url = cleanNullable(d?.url);
-    if (url && !isOfficialUrl(url)) {
-      console.warn("[verify] dropped off-domain document link:", name, url);
-      url = null;
-    }
-    if (url && !urlAppears(url, allTexts)) {
-      console.warn("[verify] dropped unretrieved document link:", name, url);
-      url = null;
-    }
-    // The model missed one? The page may have drawn the link itself.
-    if (!url) url = linkForDocument(name, linkIndex);
-
-    if (url && docs.some((x) => x.url && sameUrl(x.url, url!) && x.name === name)) {
+  for (const entry of rawTasks as Record<string, unknown>[]) {
+    const title = String(entry?.title ?? "").trim();
+    const url = typeof entry?.source_url === "string" ? entry.source_url : "";
+    const sourceText = textByUrl.get(url);
+    if (!title || !sourceText) {
+      if (title) console.warn("[verify] dropped task citing unretrieved URL:", title);
       continue;
     }
 
-    docs.push({ name, url, context: findContext(name, ordered) });
+    const quote = String(entry?.requirement_quote ?? "").trim();
+    const verified = quoteAppears(quote, sourceText);
+    const notes: string[] = [];
+    if (!verified) {
+      notes.push("The requirement quote could not be matched to the source page text.");
+    }
+
+    let kind = (TASK_KINDS as readonly string[]).includes(String(entry?.kind))
+      ? (String(entry?.kind) as TaskKind)
+      : "confirm";
+    let reclassifiedFrom: TaskKind | null = null;
+
+    // Guardrail: we never produce a certified, sealed or notarized document.
+    if ((kind === "draft" || kind === "download") && CERTIFIED.test(title)) {
+      reclassifiedFrom = kind;
+      kind = "commission";
+      notes.push(
+        "This needs a licensed or certified professional, so Pour Up only writes the request.",
+      );
+    }
+
+    // official_url belongs to downloads alone, and must be a real retrieved link.
+    let officialUrl = kind === "download" ? cleanNullable(entry?.official_url) : null;
+    if (officialUrl && !isOfficialUrl(officialUrl)) officialUrl = null;
+    if (officialUrl && !urlAppears(officialUrl, allTexts)) {
+      console.warn("[verify] dropped unretrieved form link:", title, officialUrl);
+      officialUrl = null;
+    }
+    if (kind === "download" && !officialUrl) {
+      officialUrl = linkForDocument(title, linkIndex);
+    }
+    // "If no direct link exists, reclassify; never show No link found."
+    if (kind === "download" && !officialUrl) {
+      reclassifiedFrom = "download";
+      kind = "confirm";
+      notes.push("No official link for this form was found on a retrieved page.");
+    }
+
+    const question =
+      kind === "confirm"
+        ? (cleanNullable(entry?.question) ??
+          `Where do I get ${title.replace(/^(download|get|obtain)\s+/i, "")}, and what does it have to show?`)
+        : null;
+
+    tasks.push({
+      id: String(entry?.id ?? `t${tasks.length + 1}`).trim(),
+      title,
+      kind,
+      who: cleanNullable(entry?.who) ?? (kind === "confirm" ? agency || null : null),
+      requirement_quote: quote,
+      source_url: url,
+      official_url: kind === "download" ? officialUrl : null,
+      checklist:
+        kind === "gather" && Array.isArray(entry?.checklist)
+          ? (entry.checklist as unknown[]).map(String)
+          : [],
+      question,
+      depends_on: Array.isArray(entry?.depends_on)
+        ? (entry.depends_on as unknown[]).map(String)
+        : [],
+      unlocks: Array.isArray(entry?.unlocks)
+        ? (entry.unlocks as unknown[]).map(String)
+        : [],
+      verified,
+      verification_note: notes.length > 0 ? notes.join(" ") : null,
+      reclassified_from: reclassifiedFrom,
+    });
   }
-  return docs;
+  return tasks;
 }
 
 /* ------------------------------------------------------------------ */

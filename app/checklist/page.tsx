@@ -8,7 +8,12 @@ import IntakeForm from "@/components/IntakeForm";
 import NpuLetter from "@/components/NpuLetter";
 import PrintingCheck from "@/components/PrintingCheck";
 import ShakerLoader from "@/components/ShakerLoader";
-import { EMPTY_INTAKE, type Intake, type ResearchResult } from "@/lib/types";
+import {
+  EMPTY_INTAKE,
+  type Intake,
+  type ResearchResult,
+  type TaskStateMap,
+} from "@/lib/types";
 
 type View = "intake" | "printing" | "check" | "letter";
 
@@ -25,7 +30,7 @@ export default function Home() {
   const [view, setView] = useState<View>("intake");
   const [intake, setIntake] = useState<Intake>(EMPTY_INTAKE);
   const [result, setResult] = useState<ResearchResult | null>(null);
-  const [done, setDone] = useState<Record<number, boolean>>({});
+  const [taskState, setTaskState] = useState<TaskStateMap>({});
   const [letter, setLetter] = useState("");
   const [drafting, setDrafting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +56,7 @@ export default function Home() {
       const result = json as unknown as ResearchResult;
       console.log("[research]", result);
       setResult(result);
-      setDone({});
+      setTaskState({});
       setView("check");
     } catch (err) {
       console.error("[research] failed:", err);
@@ -95,7 +100,7 @@ export default function Home() {
   function reset() {
     setView("intake");
     setResult(null);
-    setDone({});
+    setTaskState({});
     setLetter("");
     setError(null);
   }
@@ -131,8 +136,13 @@ export default function Home() {
           <CheckSheet
             intake={intake}
             result={result}
-            done={done}
-            onToggle={(i) => setDone((d) => ({ ...d, [i]: !d[i] }))}
+            taskState={taskState}
+            onTaskChange={(taskId, patch) =>
+              setTaskState((prev) => ({
+                ...prev,
+                [taskId]: { ...prev[taskId], ...patch },
+              }))
+            }
             onDraft={draft}
             onReset={reset}
           />

@@ -50,7 +50,7 @@ export default function NpuLetter({
         onClick={onBack}
         className="pu-action text-ink underline underline-offset-4"
       >
-        ← Back to my requirements
+        ← Back to my checklist
       </button>
 
       <div className="mt-8">
