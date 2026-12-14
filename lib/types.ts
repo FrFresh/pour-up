@@ -37,7 +37,9 @@ export const EMPTY_INTAKE: Intake = {
 
 export const DEMO_INTAKE: Intake = {
   businessName: "Westside Hot Chicken & Bar",
-  address: "1123 Howell Mill Rd NW, Atlanta, GA 30318",
+  // A real, verifiable Atlanta address: the NPU and zoning lookup needs one
+  // the city actually has on file. The business itself is fictional.
+  address: "1100 Howell Mill Road NW, Atlanta, GA 30318",
   businessType: "restaurant",
   entityType: "llc",
   applicationType: "new",
@@ -68,6 +70,9 @@ export type OfficeContact = {
   hours: string | null;
   source_url: string;
 };
+
+/** A task Pour Up can carry out in-platform rather than hand back. */
+export type TaskTool = "npu_zoning_lookup";
 
 export const TASK_KINDS = [
   "download",
@@ -108,6 +113,8 @@ export type Task = {
   verification_note: string | null;
   /** Set when code changed the model's kind, with the reason. */
   reclassified_from: TaskKind | null;
+  /** Something Pour Up can do here instead of sending them elsewhere. */
+  tool: TaskTool | null;
 };
 
 /** One actionable step in the licensing checklist. */
@@ -129,6 +136,8 @@ export type ResearchStep = {
   verification_note: string | null;
 };
 
+import type { AddressLookup } from "./atlanta-gis";
+
 export type TaskStatus = "confirmed" | "not_approved" | "waiting";
 
 /** Per-task progress held in the client. */
@@ -145,6 +154,8 @@ export type TaskState = {
    * request is not the same as having it, so these are tracked separately.
    */
   received?: boolean;
+  /** Result of an in-platform lookup, when the task has a tool. */
+  lookup?: AddressLookup;
 };
 
 export type TaskStateMap = Record<string, TaskState>;

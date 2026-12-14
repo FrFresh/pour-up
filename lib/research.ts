@@ -13,6 +13,7 @@ import {
   type SourcedTiming,
   type Task,
   type TaskKind,
+  type TaskTool,
   TASK_KINDS,
 } from "./types";
 
@@ -1054,6 +1055,24 @@ const CERTIFIED =
  * its quote must be real, its download link must be real, and a form we cannot
  * actually produce is never left classified as something we would produce.
  */
+function checklistOf(entry: Record<string, unknown>) {
+  return Array.isArray(entry?.checklist)
+    ? (entry.checklist as unknown[]).map(String).join(" ")
+    : "";
+}
+
+/**
+ * Looking something up on the city's map is work Pour Up can simply do.
+ * Only tagged where the task is to FIND the information — deciding whether a
+ * use is permitted stays a question for the city.
+ */
+function toolFor(kind: TaskKind, title: string, checklist: string): TaskTool | null {
+  const text = `${title} ${checklist}`;
+  const aboutLookup = /\bNPU\b|zoning classification|land use code|neighborhood planning/i.test(text);
+  const isFinding = kind === "gather" || /\b(look up|find|identify|determine)\b/i.test(title);
+  return aboutLookup && isFinding ? "npu_zoning_lookup" : null;
+}
+
 function buildTasks(
   rawTasks: unknown,
   textByUrl: Map<string, string>,
@@ -1139,6 +1158,7 @@ function buildTasks(
       verified,
       verification_note: notes.length > 0 ? notes.join(" ") : null,
       reclassified_from: reclassifiedFrom,
+      tool: toolFor(kind, title, checklistOf(entry)),
     });
   }
   return tasks;

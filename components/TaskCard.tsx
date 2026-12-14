@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { applyFacts, openBlanks, type Facts } from "@/lib/facts";
+import type { AddressLookup } from "@/lib/atlanta-gis";
 import type { Intake, Task, TaskState, TaskStatus } from "@/lib/types";
 
 const KIND_LABEL: Record<Task["kind"], string> = {
@@ -55,6 +56,26 @@ export default function TaskCard({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [answers, setAnswers] = useState<Facts>({});
+  const [looking, setLooking] = useState(false);
+
+  async function runLookup() {
+    setLooking(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/lookup", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ address: intake.address }),
+      });
+      const json = (await res.json()) as AddressLookup & { error?: string };
+      if (!res.ok) throw new Error(json.error ?? `Lookup failed (${res.status}).`);
+      onChange({ lookup: json, done: json.found ? true : state.done });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The lookup failed.");
+    } finally {
+      setLooking(false);
+    }
+  }
 
   // Anything the draft still needs that we have not been told yet.
   const blanks = state.composed ? openBlanks(state.composed, facts) : [];
@@ -154,7 +175,16 @@ export default function TaskCard({
           </a>
         ) : null}
 
-        {task.kind === "gather" ? (
+        {task.tool === "npu_zoning_lookup" ? (
+          <LookupPanel
+            address={intake.address}
+            lookup={state.lookup}
+            busy={looking}
+            onRun={runLookup}
+          />
+        ) : null}
+
+        {task.kind === "gather" && task.tool !== "npu_zoning_lookup" ? (
           <div>
             {task.checklist.length > 0 ? (
               <>
@@ -337,6 +367,119 @@ export default function TaskCard({
         </a>
       </details>
     </li>
+  );
+}
+
+function LookupPanel({
+  address,
+  lookup,
+  busy,
+  onRun,
+}: {
+  address: string;
+  lookup: AddressLookup | undefined;
+  busy: boolean;
+  onRun: () => void;
+}) {
+  if (!lookup) {
+    return (
+      <div>
+        <p className="pu-support mb-3">
+          Pour Up can read this straight from the city&apos;s planning map for{" "}
+          {address}.
+        </p>
+        <button
+          type="button"
+          onClick={onRun}
+          disabled={busy}
+          className="pu-button pu-action"
+        >
+          {busy ? "Asking the city map…" : "Look it up for me"}
+        </button>
+      </div>
+    );
+  }
+
+  if (!lookup.found) {
+    return (
+      <div>
+        <div className="rounded-[var(--panel-radius)] bg-peach px-4 py-3">
+          <p className="pu-label text-ink">Needs review</p>
+          <p className="mt-1 text-[0.9375rem] text-ink">{lookup.note}</p>
+        </div>
+        <button
+          type="button"
+          onClick={onRun}
+          disabled={busy}
+          className="pu-button pu-button-secondary pu-action mt-3"
+        >
+          {busy ? "Asking the city map…" : "Try again"}
+        </button>
+      </div>
+    );
+  }
+
+  const rows: [string, string | null][] = [
+    ["Address on file", lookup.matchedAddress],
+    ["NPU", lookup.npu],
+    ["Neighborhood", lookup.neighborhood],
+    ["Zoning", lookup.zoningClass],
+    ["Overlay", lookup.overlay],
+  ];
+
+  return (
+    <div>
+      <p className="pu-status pu-status-checked mb-3 inline-flex">
+        <span>Answered from the city map</span>
+      </p>
+      <dl>
+        {rows
+          .filter(([, value]) => value)
+          .map(([label, value]) => (
+            <div
+              key={label}
+              className="flex flex-wrap items-baseline gap-x-3 border-t border-rule/40 py-2"
+            >
+              <dt className="pu-action text-slate">{label}</dt>
+              <dd className="pu-mono ml-auto text-[0.9375rem]">{value}</dd>
+            </div>
+          ))}
+      </dl>
+
+      <p className="pu-support mt-3">
+        This is what the city has on record. It does not say whether your use is
+        permitted — that is the question for Zoning in this step.
+      </p>
+
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <a
+          href={lookup.source}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="pu-action text-cobalt underline underline-offset-4"
+        >
+          gis.atlantaga.gov ↗
+        </a>
+        {lookup.zoningOrdinanceUrl ? (
+          <a
+            href={lookup.zoningOrdinanceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="pu-action text-cobalt underline underline-offset-4"
+          >
+            Read the {lookup.zoningClass} ordinance ↗
+          </a>
+        ) : null}
+        <button
+          type="button"
+          onClick={onRun}
+          disabled={busy}
+          className="pu-action text-slate underline underline-offset-4"
+        >
+          {busy ? "Checking…" : "Check again"}
+        </button>
+      </div>
+    </div>
   );
 }
 
