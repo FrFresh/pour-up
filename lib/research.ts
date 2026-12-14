@@ -73,14 +73,73 @@ function buildQueries(intake: Intake) {
   return queries;
 }
 
-function cleanExtracted(raw: string) {
-  return raw
+/**
+ * Signals that a passage is worth sending. Fee tables, contact blocks and
+ * form links routinely sit deep in a page, so trimming by character count
+ * throws them away — scoring keeps them wherever they are.
+ */
+const VALUE_PATTERNS: [RegExp, number][] = [
+  [/\$\s?[\d,]+/, 6], // fees
+  [/\]\(https?:\/\//, 5], // links to forms
+  [/\b\(?\d{3}\)?[\s.-]?\d{3}[.-]\d{4}\b/, 5], // phone numbers
+  [/\b(fee|fees|cost|charge|payable)\b/i, 4],
+  [/\b(must|shall|required?|requires)\b/i, 3],
+  [/\b(form|application|affidavit|statement|survey|certificate)\b/i, 3],
+  [/\b(licen[cs]e|permit)\b/i, 2],
+  [/\b(NPU|neighborhood planning)\b/i, 3],
+  [/\b(\d+\s*(day|days|week|weeks|month|months|hour|hours))\b/i, 4],
+  [/\b(deadline|expires?|renewal|advance notice|prior to)\b/i, 3],
+  [/\b(hours of operation|walk-in|monday|address)\b/i, 2],
+];
+
+function scoreBlock(block: string) {
+  let score = 0;
+  for (const [re, weight] of VALUE_PATTERNS) if (re.test(block)) score += weight;
+  // Very short fragments carry little even when they match.
+  return block.length < 40 ? score * 0.4 : score;
+}
+
+/**
+ * Keep the highest-signal passages up to a character budget, in page order.
+ * Blocks are kept whole so a verbatim quote never straddles a cut.
+ */
+function condense(text: string, budget: number) {
+  if (text.length <= budget) return text;
+
+  const blocks = text
+    .split(/\n{2,}/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  const ranked = blocks
+    .map((block, index) => ({ block, index, score: scoreBlock(block) }))
+    // Always keep the opening block: it names the page.
+    .map((b) => (b.index === 0 ? { ...b, score: b.score + 100 } : b))
+    .sort((a, b) => b.score - a.score);
+
+  const kept: { block: string; index: number }[] = [];
+  let used = 0;
+  for (const candidate of ranked) {
+    if (candidate.score <= 0) continue;
+    if (used + candidate.block.length > budget) continue;
+    kept.push(candidate);
+    used += candidate.block.length + 2;
+  }
+
+  return kept
+    .sort((a, b) => a.index - b.index)
+    .map((k) => k.block)
+    .join("\n\n");
+}
+
+function cleanExtracted(raw: string, budget = 6000) {
+  const text = raw
     .split("\n")
     .filter((l) => !/javascript:|^\s*\[!\[|^\s*\[Skip/i.test(l))
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
-    .trim()
-    .slice(0, 15000);
+    .trim();
+  return condense(text, budget);
 }
 
 /** Full text of the canonical pages. Runs every time, alongside search. */
@@ -129,7 +188,7 @@ async function enrichTopPages(client: TavilyClient, docs: SourceDoc[]) {
     for (const r of res.results ?? []) {
       const doc = docs.find((d) => d.url === r.url);
       if (!doc || !r.rawContent) continue;
-      const cleaned = cleanExtracted(r.rawContent);
+      const cleaned = cleanExtracted(r.rawContent, 4500);
       if (cleaned.length > doc.content.length) doc.content = cleaned;
     }
     console.log(`[research] enriched ${targets.length} search pages`);
@@ -200,7 +259,13 @@ export async function gatherSources(
     console.log(`[research] dropped ${dropped} off-domain results`);
   }
 
-  const docs = [...byUrl.values()];
+  // Snippet-only pages add tokens without adding much: keep the best few.
+  const all = [...byUrl.values()];
+  const snippets = all
+    .filter((d) => !d.pinned)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 8);
+  const docs = [...all.filter((d) => d.pinned), ...snippets];
   onProgress({
     label: `Found ${docs.length} official pages`,
     progress: 15,
@@ -723,6 +788,10 @@ export async function buildChecklist(
   // Streamed: the SDK refuses long non-streaming requests, and the task
   // model pushed the response past that ceiling. finalMessage() gives the
   // same assembled Message the non-streaming call returned.
+  const promptChars = sources.reduce((n, d) => n + d.content.length, 0);
+  console.log(
+    `[research] prompt: ${sources.length} pages, ${promptChars} chars (~${Math.round(promptChars / 4)} tokens)`,
+  );
   onProgress({ label: "Reading the requirements…", progress: 20 });
 
   // Streamed: the SDK refuses long non-streaming requests, and the task model
